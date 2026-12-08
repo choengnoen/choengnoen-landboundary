@@ -4113,7 +4113,74 @@ function confirmAcctMismatch(bad, onOk){
     close(); onOk(reason);
   };
 }
+/* ============ กันบันทึกเคสซ้ำ ============
+   1) ก่อนบันทึก เทียบกับเคสที่มีอยู่ (ไม่นับถังขยะ) ถ้าน่าจะเป็นเรื่องเดียวกันให้ถามยืนยันก่อน
+   2) ตอนแก้ไข ถามเฉพาะเมื่อแก้จนไปตรงกับเคสอื่น (คู่ที่ตรงกันอยู่เดิมไม่ถามซ้ำ)
+   3) ล็อกการบันทึกตั้งแต่กดจนจบ กันกดซ้ำแล้วได้เคสสองรายการ */
+function dupText(s){ return String(s || '').toLowerCase().replace(/[\s\-_.\/()]/g, ''); }
+function dupDate(iso){
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || '');
+  return m ? Number(m[3]) + ' ' + THAI_MONTHS_SHORT[Number(m[2]) - 1] + ' ' + (Number(m[1]) + 543) : '-';
+}
+function dupName(s){ return dupText(String(s || '').trim().replace(/^(นาย|นางสาว|นาง|น\.ส\.|ด\.ช\.|ด\.ญ\.)\s*/, '')); }
+function sameCaseReason(a, b){
+  if (a.cancelled || b.cancelled) return '';
+  const deedA = dupText(a.deedNo), deedB = dupText(b.deedNo);
+  if (deedA && deedB) {
+    // เลขเอกสารสิทธิ์ต่างกัน = คนละแปลง
+    if (deedA !== deedB) return '';
+    if (a.deedType === b.deedType && dupText(a.tambon) === dupText(b.tambon) && dupText(a.amphoe) === dupText(b.amphoe)) return 'เลขเอกสารสิทธิ์, ตำบล และอำเภอ';
+  }
+  if (a.incomingNo && dupText(a.incomingNo) === dupText(b.incomingNo) && a.fiscalYear === b.fiscalYear) return 'เลขที่หนังสือรับเรื่อง';
+  if (String(a.highway) === String(b.highway) && dupName(a.ownerName) && dupName(a.ownerName) === dupName(b.ownerName)) return 'เจ้าของที่ดินและ ทล.';
+  return '';
+}
+function sameCaseBrief(r){
+  return [r.ownerName, 'ทล.' + (r.highway || '-'), r.deedNo ? 'เลขเอกสารสิทธิ์ ' + r.deedNo : '', 'หนังสือลงวันที่ ' + dupDate(r.dateReceived)].filter(Boolean).join(' · ');
+}
+function findSameCases(rec){
+  const old = editingId ? records.find(r => r.id === editingId) : null;
+  return records.filter(r => r.id !== rec.id && !r.deletedAt)
+    .map(r => ({ r, why: sameCaseReason(rec, r) }))
+    .filter(x => x.why && !(old && sameCaseReason(old, x.r)));
+}
+// resolve(true) = บันทึกต่อ, false = กลับไปตรวจสอบ (ข้อมูลในฟอร์มยังอยู่)
+function confirmNotDuplicate(rec){
+  const list = findSameCases(rec);
+  if (!list.length) return Promise.resolve(true);
+  const seq = computeSeqMap();
+  return new Promise(resolve => {
+    const dlg = document.createElement('div');
+    dlg.className = 'modal-backdrop';
+    dlg.id = 'sameCaseDlg';
+    dlg.innerHTML = `
+      <div class="modal" role="alertdialog" aria-modal="true">
+        <div class="modal-head"><h3>⚠️ อาจเป็นเคสซ้ำ</h3><button class="modal-close" type="button" data-dup="no">×</button></div>
+        <div class="modal-body">
+          <p>มีเคสที่บันทึกไว้แล้ว ${list.length} รายการ ตรงกับข้อมูลที่กำลังบันทึก</p>
+          <ul>${list.slice(0, 5).map(x => `<li style="margin-bottom:8px"><b>${escapeHtml((x.r.fiscalYear || '') + '-' + (seq[x.r.id] || ''))}</b> · ${escapeHtml(sameCaseBrief(x.r))}<br><small>ตรงกัน: ${escapeHtml(x.why)}${x.r.recordedBy ? ' · บันทึกโดย ' + escapeHtml(x.r.recordedBy) : ''}</small></li>`).join('')}</ul>
+          <div class="actions">
+            <button class="btn btn-outline" type="button" data-dup="yes">ไม่ซ้ำ บันทึกต่อ</button>
+            <button class="btn btn-primary" type="button" data-dup="no">ยังไม่บันทึก</button>
+          </div>
+        </div>
+      </div>`;
+    const done = ok => { document.removeEventListener('keydown', onKey, true); dlg.remove(); resolve(ok); };
+    const onKey = e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(false); } };
+    document.addEventListener('keydown', onKey, true);
+    dlg.addEventListener('click', e => { const b = e.target.closest('[data-dup]'); if (b) done(b.dataset.dup === 'yes'); });
+    document.body.appendChild(dlg);
+    dlg.querySelector('.btn-primary').focus();
+  });
+}
+let saveBusy = false;
 async function saveForm(opts){
+  if (saveBusy) { if (!document.getElementById('sameCaseDlg')) showToast('กำลังบันทึกอยู่ รอสักครู่'); return; }
+  saveBusy = true;
+  try { await saveFormRun(opts); }
+  finally { saveBusy = false; }
+}
+async function saveFormRun(opts){
   if (!opts || opts instanceof Event) opts = {};
   const fiscalYear = parseInt(document.getElementById('f_fiscalYear').value, 10);
   const dateReceived = document.getElementById('f_dateReceived').value;
@@ -4178,6 +4245,8 @@ async function saveForm(opts){
     if (bad.length && !opts.acctReason) { confirmAcctMismatch(bad, reason => saveForm({ acctReason: reason })); return; }
     if (bad.length) rec.rowAcctOverride = { reason: opts.acctReason, by: recorderName, at: now, pins: bad };
   }
+
+  if (!(await confirmNotDuplicate(rec))) return;
 
   setSaveButtonLoading(true);
   const prevRecForPhotos = editingId ? records.find(r => r.id === editingId) : null;
