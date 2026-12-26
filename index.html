@@ -32,7 +32,7 @@
 <!-- ฐานข้อมูลกลาง (สายทาง / บัญชีเขตทาง) จาก CN-Hub — ถ้าโหลดไม่ได้ ระบบใช้สายทางเดิมในโปรเจกต์นี้แทน -->
 <script src="https://choengnoen.github.io/choengnoen-Hub/master-client.js"></script>
 <script src="firebase-layer.js"></script>
-<script src="drafts.js?v=20261226"></script>
+<script src="drafts.js?v=20261226c"></script>
 <style>
 @import url('https://fonts.googleapis.com/css2?family=Kanit:wght@600;700&family=Sarabun:wght@400;500;600;700&display=swap');
 
@@ -2630,6 +2630,18 @@ function kmSpan(r){
   }
   return formatKm(r.km);
 }
+// ปลายอีกด้านของช่วงหมุด (หมุดที่ไกลจาก กม. ของเรื่องที่สุด) ส่งให้รายการร่าง/LINE แสดงเป็นช่วง · กม. หมุดไม่ครบหรือไม่เป็นช่วง = null
+function kmFarEnd(r){
+  if (r.km === null || r.km === undefined || r.km === '') return null;
+  const kms = Array.isArray(r.pinGaps) && r.pinGaps.length ? recPinKms(r) : [];
+  if (kms.length < 2 || !kms.every(k => k !== null && isFinite(k))) return null;
+  const km = Number(r.km), far = Math.round(kms.reduce((a, b) => Math.abs(b - km) > Math.abs(a - km) ? b : a));
+  return far === Math.round(km) ? null : far;
+}
+function draftKmSpan(d){
+  if (d.kmEnd === null || d.kmEnd === undefined || d.kmEnd === d.km) return formatKm(d.km);
+  return formatKm(Math.min(d.km, d.kmEnd)) + ' - ' + formatKm(Math.max(d.km, d.kmEnd));
+}
 function kmText(r){ const t = kmSpan(r); return t ? 'กม.' + t : 'กม.รอระบุ'; }
 function formatMoney(n){
   if (n === null || n === undefined || n === '' || isNaN(n)) return '-';
@@ -4457,11 +4469,12 @@ async function startAuth(){
 function initDrafts(){
   if (!window.DRAFTS) return;
   DRAFTS.init({
-    sys: 'boundary', startLabel: 'วันชี้แนวเขต', caseCol: 'boundaries',
+    sys: 'boundary', startLabel: 'วันชี้แนวเขต', futureDays: 120, caseCol: 'boundaries',
     startOf: c => c.pointedDate, sentOf: c => c.sentDate, doneOf: c => c.cancelled === true,
     highways: () => ROUTES.filter(isRouteActive).map(r => ({ value: r.highway, label: r.highway + (r.section ? ' (' + r.section + ')' : '') })),
     parseKm: parseKm,
     openNew: prefillFormFromDraft,
+    endOf: kmFarEnd,
     openBlank: () => { clearForm(); openFormModal(); },
     sectionOf: highwaySection,
     openCase: id => { const rec = records.find(r => r.id === id); if (rec) loadRecordIntoForm(rec); else showToast('ไม่พบเรื่องนี้ (อาจถูกลบ)'); }
@@ -5246,7 +5259,7 @@ function collectCalItems(todayStr){
 }
 const calHighway = r => String(r.draft ? r.draft.highway : r.highway);
 const calPlace = r => r.draft
-  ? 'ทล.' + String(r.draft.highway) + (r.draft.km == null ? '' : ' กม.' + formatKm(r.draft.km)) + (r.draft.note ? ' · ' + r.draft.note : '')   // ไม่แสดงพิกัดแปลง · แสดง กม. เมื่อมีข้อมูล
+  ? 'ทล.' + String(r.draft.highway) + (r.draft.km == null ? '' : ' กม.' + draftKmSpan(r.draft)) + (r.draft.note ? ' · ' + r.draft.note : '')   // ไม่แสดงพิกัดแปลง · แสดง กม. เมื่อมีข้อมูล
   : 'ทล.' + String(r.highway) + ' ' + kmText(r) + ' · ' + (r.ownerName || '-');
 const calCard = x => `<div class="wk-it ${x.cls}" ${x.r.draft ? 'data-draft="' + escapeHtml(x.r.draft.id) + '"' : 'data-id="' + escapeHtml(x.r.id) + '"'}><em>${WK_TYPE[x.cls]}</em><b>${escapeHtml(x.label)}</b><small>${escapeHtml(calPlace(x.r))}</small></div>`;
 function bindCalCards(el, before){
