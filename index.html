@@ -1351,9 +1351,7 @@ tr.route-editable:hover td{background:var(--amber-glow)}
 .send-hero.na{background:linear-gradient(135deg,#8792a0,#5d6875)}
 .send-right{display:flex;flex-direction:column;gap:12px;justify-content:center;min-width:0}
 .send-right .step-list{border:0;border-radius:0;overflow:visible}
-.send-right .step-row{grid-template-columns:minmax(0,1fr) 180px;padding:0 56px 0 0;border:0;background:transparent}
-.send-right .step-name{font-size:15px;font-weight:700}
-.send-right .step-sub{display:block;font-size:13px;font-weight:400;color:var(--ink-soft);margin-top:2px}
+.send-right .step-row{display:block;padding:0;border:0;background:transparent}
 .send-right .cancel-box{margin:0;padding:0;border:0}
 .cancel-box label.cx{display:flex;align-items:center;gap:10px;font-size:14px;color:var(--ink-soft);cursor:pointer}
 .cancel-box label.cx input{display:none}
@@ -1361,7 +1359,13 @@ tr.route-editable:hover td{background:var(--amber-glow)}
 .cancel-box .sw::after{content:"";position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;transition:.15s}
 .cancel-box label.cx input:checked+.sw{background:var(--rust)}
 .cancel-box label.cx input:checked+.sw::after{left:19px}
-@media(max-width:720px){.send-a{grid-template-columns:1fr}.send-right .step-row{grid-template-columns:1fr;padding-right:0}}
+.send-hero{padding:10px 16px}
+.send-hero .big{font-size:40px}
+.send-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 12px;align-content:center;min-width:0}
+.send-fields .wide{grid-column:1/-1}
+.send-fields .ref-prefix{white-space:normal;max-width:58%;font-size:13px;line-height:1.25;padding:6px 10px}
+.send-fields .ref-field input{min-width:60px}
+@media(max-width:720px){.send-a{grid-template-columns:1fr;gap:10px}.send-fields{grid-template-columns:1fr}.send-hero{flex-direction:row;flex-wrap:wrap;justify-content:flex-start;align-items:center;gap:2px 10px;padding:6px 14px;border-radius:10px}.send-hero .big{font-size:22px;line-height:1.2}.send-hero .big.due span{font-size:17px}.send-hero .sh-st{align-self:auto;margin:0;padding:2px 10px}}
 /* หน้าต่างรายละเอียด: เส้นเวลา 7 ขั้นตอน */
 .tl{list-style:none;margin:0;padding:0}
 .tl li{position:relative;padding:0 0 14px 34px}
@@ -1555,7 +1559,7 @@ tr.route-editable:hover td{background:var(--amber-glow)}
 .snap-stamp{padding:8px 16px 10px;background:#fff;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink-mute);text-align:center}
 </style>
 <script>function themeColor(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}</script><script src="emoji-img.js" defer></script>
-<script src="modal-standard.js" defer></script><script src="req-star.js" defer></script>
+<script src="modal-standard.js" defer></script><script src="req-star.js" defer></script><script src="name-title.js?v=20261226" defer></script>
 </head>
 <body>
 <div class="page-loading-overlay" id="pageLoadingOverlay">
@@ -1878,7 +1882,7 @@ tr.route-editable:hover td{background:var(--amber-glow)}
       <input type="hidden" id="f_areaRai"><input type="hidden" id="f_areaNgan"><input type="hidden" id="f_areaWa">    </div>
 
     <div class="card" id="fsec4">
-      <div class="section-title"><span class="num">4</span> ผลการนำส่งเอกสาร</div>
+      <div class="section-title"><span class="num">4</span> ผลการนำส่งเอกสาร <span class="sub" id="sendSub"></span></div>
       <div class="send-a">
         <div class="send-hero" id="deadlineBox"></div>
         <div class="send-right">
@@ -3638,20 +3642,20 @@ const STEP_EXTRAS = {
       <div class="field"><label>เลขที่หนังสือรับรองเขตที่ดิน (ม.1-03)</label><input type="text" id="f_certNo"></div>
     </div>`,
   sentDate: `<div class="step-extra g2">
-      <div class="field"><label>เลขที่หนังสือส่ง (ออกเลข)</label>
-        <div class="ref-field" id="refField"><span class="ref-prefix" id="refPrefix">ที่ สทล.14 ขท.ระยอง.1/</span><input type="text" id="f_referenceNo"></div></div>
       <div class="field"><label>ส่งถึง</label><input type="text" id="f_sentTo" placeholder="เช่น แขวงทางหลวงระยอง"></div>
     </div>`
 };
 function buildStepRows(){
   const box = document.getElementById('stepList');
-  // แสดงเฉพาะ "วันที่ส่งเอกสารไปแขวง" — "รับจากแขวง" = วันที่หนังสือ (ส่วนที่ 1) และ "ชี้แนวเขต" = วันที่นัด (ส่วนที่ 2) ระบบดึงมาให้เอง
+  // แสดงเฉพาะเลขที่/วันที่หนังสือส่งแขวง — "รับจากแขวง" = วันที่หนังสือ (ส่วนที่ 1) และ "ชี้แนวเขต" = วันที่นัด (ส่วนที่ 2) ระบบดึงมาให้เอง
   // ขั้นอื่นซ่อนไว้ (ยังเก็บค่าเดิมของเรื่องเก่าไว้ ไม่ให้หาย)
-  const SHOW = { sentDate: 'วันที่ส่งเอกสารไปแขวง' };
+  const SHOW = { sentDate: 'วันที่หนังสือ (ส่งแขวง)' };
   box.innerHTML = STEPS.map((s, i) => SHOW[s.field] ? `
     <div class="step-row" data-step="${i}">
-      <div class="step-name">${SHOW[s.field]}<span class="step-sub" id="sendSub"></span></div>
-      <input type="date" id="f_step_${s.field}" title="วันที่ส่งเอกสารถึงแขวง">
+      <div class="send-fields">
+        <div class="field"><label>เลขที่หนังสือ (ส่งแขวง)</label><div class="ref-field" id="refField"><span class="ref-prefix" id="refPrefix">สทล.14 ขท.ระยอง.</span><input type="text" id="f_referenceNo"></div></div>
+        <div class="field"><label>${SHOW[s.field]}</label><input type="date" id="f_step_${s.field}"></div>
+      </div>
       <div style="display:none">${STEP_EXTRAS[s.field] || ''}</div>
     </div>` : `
     <div class="step-row" data-step="${i}" style="display:none">
@@ -5021,6 +5025,7 @@ function openCaseDetailModal(id){
               <div class="cd-card"><div class="cd-sec">การรับเรื่องและอ้างอิง</div>
                 <dl class="cd-dl">
                   <dt>เลขที่หนังสือ</dt><dd style="font-size:13px">${cdVal(rec.incomingNo)}</dd>
+                  ${rec.outgoingNo ? `<dt>หนังสือส่งแขวง</dt><dd style="font-size:13px">${escapeHtml(rec.outgoingNo)}</dd>` : ""}
                   ${rec.note ? `<dt>หมายเหตุ</dt><dd>${escapeHtml(rec.note)}</dd>` : ''}
                   <dt>ผู้บันทึก</dt><dd>${cdVal(rec.recordedBy)}${rec.updatedBy && rec.updatedBy !== rec.recordedBy ? ' · แก้ไขล่าสุดโดย ' + escapeHtml(rec.updatedBy) : ''}</dd>
                 </dl></div>
@@ -5643,12 +5648,13 @@ function initCustomSelects(){
   new MutationObserver(muts => muts.forEach(m => m.addedNodes.forEach(enhanceTree))).observe(document.body, { childList: true, subtree: true });
   document.addEventListener('click', (e) => { if (!e.target.closest('.dsel')) closeAllDropdownMenus(); });
 }
-/* ===== เลขที่หนังสือส่ง: ส่วนหน้าตายตัว "ที่ สทล.14 ขท.ระยอง.1/" ระบบใส่ให้ เจ้าหน้าที่พิมพ์เฉพาะส่วนที่เหลือ ===== */
-const REF_PREFIX = 'ที่ สทล.14 ขท.ระยอง.1/';
-const REF_PREFIX_RE = /^\s*ที่?\s*สทล\.?\s*14\s*ขท\.?\s*ระยอง\.?\s*1\s*\//;
+/* ===== เลขที่หนังสือส่ง: ส่วนหน้าตายตัว "สทล.14 ขท.ระยอง." ระบบใส่ให้ เจ้าหน้าที่พิมพ์เฉพาะส่วนที่เหลือ (เช่น 1/123) ===== */
+const REF_PREFIX = 'สทล.14 ขท.ระยอง.';
+// รับเลขเดิมที่มี "ที่" นำหน้าด้วย ; ต้องตามด้วยตัวเลข ไม่งั้นถือว่าไม่ตรงรูปแบบ
+const REF_PREFIX_RE = /^\s*(?:ที่?\s*)?สทล\.?\s*14\s*ขท\.?\s*ระยอง\.?\s*(?=[0-9๐-๙])/;
 let refFree = false;   // เลขเก่าที่ขึ้นต้นไม่ตรงรูปแบบนี้: แสดงทั้งข้อความในช่อง ไม่ตัดส่วนหน้า
 function refRestOf(text){ return String(text || '').replace(REF_PREFIX_RE, '').replace(/\s+/g, ''); }
-// จัดรูปแบบเลขที่หนังสือเต็ม: แก้ ที→ที่, ระยอง1→ระยอง.1, เว้นวรรคหลัง สทล.14, ตัดช่องว่าง/ขึ้นบรรทัดใหม่ในส่วนท้าย — ถ้าไม่ตรงรูปแบบให้คงเดิม
+// จัดรูปแบบเลขที่หนังสือเต็ม: ตัด "ที่" นำหน้า, ระยอง1→ระยอง.1, เว้นวรรคหลัง สทล.14, ตัดช่องว่าง/ขึ้นบรรทัดใหม่ในส่วนท้าย — ถ้าไม่ตรงรูปแบบให้คงเดิม
 function normalizeRefNo(text){
   const raw = String(text || '').trim();
   if (!raw) return '';
