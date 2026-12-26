@@ -1021,8 +1021,8 @@ tr.asset-frequent:hover td{background:#fbe9c9 !important}
 .g12{grid-template-columns:repeat(12,minmax(0,1fr))}
 .g12 .c3{grid-column:span 3}.g12 .c6{grid-column:span 6}
 @media(min-width:721px){
-  .addr-grid .a-name{grid-column:span 9}.addr-grid .a-phone{grid-column:span 3}
-  .addr-grid .a-house{grid-column:span 2}.addr-grid .a-moo{grid-column:span 1}.addr-grid .a-street{grid-column:span 3}
+  .addr-grid .a-name{grid-column:span 6}.addr-grid .a-phone{grid-column:span 3}
+  .addr-grid .a-house{grid-column:span 2}.addr-grid .a-moo{grid-column:span 1}.addr-grid .a-street{grid-column:span 6}
   .addr-grid .a-tam{grid-column:span 3}.addr-grid .a-chip{grid-column:span 3}
   .party-block-title.pbt-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:10px 12px;align-items:center}
   .party-block-title.pbt-grid>span{grid-column:span 9}
@@ -1032,7 +1032,7 @@ tr.asset-frequent:hover td{background:#fbe9c9 !important}
 @media(min-width:900px){
   #fsec1 > .grid-4{grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,2fr)}
 }
-@media(max-width:720px){.addr-grid .a-chip{grid-column:1/-1 !important}.addr-grid .a-tam{grid-column:span 1 !important}}
+@media(max-width:720px){.addr-grid .a-phone{grid-column:1/-1 !important}.addr-grid .a-chip{grid-column:1/-1 !important}.addr-grid .a-tam{grid-column:span 1 !important}}
 .addr-preview:empty{display:none}
 .proxy-toggle{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
 .proxy-toggle .pt-label{font-size:13px;font-weight:600;color:var(--navy-900)}
@@ -1559,7 +1559,7 @@ tr.route-editable:hover td{background:var(--amber-glow)}
 .snap-stamp{padding:8px 16px 10px;background:#fff;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink-mute);text-align:center}
 </style>
 <script>function themeColor(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}</script><script src="emoji-img.js" defer></script>
-<script src="modal-standard.js" defer></script><script src="req-star.js" defer></script><script src="name-title.js?v=20261226" defer></script>
+<script src="modal-standard.js" defer></script><script src="req-star.js" defer></script><script src="name-title.js?v=20261226b" defer></script>
 </head>
 <body>
 <div class="page-loading-overlay" id="pageLoadingOverlay">
@@ -1694,12 +1694,12 @@ tr.route-editable:hover td{background:var(--amber-glow)}
       </div>
       <div class="party-block" id="proxyBlock" style="display:none">
         <div class="party-block-title"><span>ผู้รับมอบอำนาจ</span></div>
-        <div class="grid grid-2">
-          <div class="field">
+        <div class="grid grid-2 nt-row">
+          <div class="field n6">
             <label>ชื่อ-นามสกุล</label>
             <input type="text" id="f_proxyName">
           </div>
-          <div class="field">
+          <div class="field n6">
             <label>ความเกี่ยวข้อง</label>
             <input type="text" id="f_proxyRelation" placeholder="เช่น บุตร, ตัวแทนบริษัทรังวัด">
           </div>
@@ -1840,7 +1840,7 @@ tr.route-editable:hover td{background:var(--amber-glow)}
       <div class="lcol">
         <div class="lg-h">ช่างรังวัด</div>
         <div class="lln">
-        <div class="field" style="flex:1">
+        <div class="field" style="flex:1;--nt-w:92px">
           <label>ชื่อ-นามสกุล</label>
           <input type="text" id="f_surveyorName" list="dlSurveyor" autocomplete="off">
           <datalist id="dlSurveyor"></datalist>
