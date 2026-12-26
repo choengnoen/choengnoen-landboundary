@@ -1000,7 +1000,7 @@ tr.asset-frequent:hover td{background:#fbe9c9 !important}
 .addr-grid .a-name{grid-column:span 8}.addr-grid .a-phone{grid-column:span 4}
 .addr-grid .a-house{grid-column:span 3}.addr-grid .a-moo{grid-column:span 2}.addr-grid .a-street{grid-column:span 7}
 .addr-grid .a-prov,.addr-grid .a-amp,.addr-grid .a-tam,.addr-grid .a-zip{grid-column:span 3}
-@media(max-width:720px){.addr-grid{grid-template-columns:1fr 1fr}.addr-grid .field{grid-column:span 1 !important}.addr-grid .a-name,.addr-grid .a-street{grid-column:1/-1 !important}}
+@media(max-width:720px){.addr-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.addr-grid .field{grid-column:span 1 !important}.addr-grid .a-name,.addr-grid .a-street{grid-column:1/-1 !important}}
 .addr-preview{margin-top:8px;font-size:12.5px;color:var(--ink-soft)}
 /* ที่อยู่เจ้าของที่ดิน: บ้านเลขที่/หมู่/ซอย/ตำบล แถวเดียว · อำเภอ-จังหวัด-รหัส เติมให้เป็นป้ายเขียว (กด "แก้" เปิดช่องเอง) */
 .addr-grid .a-house{grid-column:span 2}.addr-grid .a-moo{grid-column:span 1}.addr-grid .a-street{grid-column:span 3}
