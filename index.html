@@ -1559,7 +1559,7 @@ tr.route-editable:hover td{background:var(--amber-glow)}
 .snap-stamp{padding:8px 16px 10px;background:#fff;border-top:1px solid var(--line);font-size:11.5px;color:var(--ink-mute);text-align:center}
 </style>
 <script>function themeColor(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}</script><script src="emoji-img.js" defer></script>
-<script src="modal-standard.js" defer></script><script src="req-star.js" defer></script><script src="name-title.js?v=20261226b" defer></script>
+<script src="modal-standard.js" defer></script><script src="req-star.js" defer></script><script src="name-title.js?v=20261226b" defer></script><script src="print-picker.js?v=20261226" defer></script>
 </head>
 <body>
 <div class="page-loading-overlay" id="pageLoadingOverlay">
@@ -6598,7 +6598,68 @@ function closeExportMenu(){
   const m = document.getElementById('exportMenu');
   if (m) { m.style.display = 'none'; m.innerHTML = ''; }
 }
+/* ============ เลือกข้อมูลที่จะพิมพ์ (หน้าต่างอยู่ใน print-picker.js) ============ */
+function openPrintPicker(){
+  if (!records.length) { showToast('ไม่มีเรื่องให้พิมพ์'); return; }
+  const seqMap = computeSeqMap(), D = s => s ? formatThaiDate(s) : '';
+  const scopes = [{ k: 'all', label: 'ทั้งหมด', n: records.length }];
+  if (hasListFilters()) scopes.unshift({ k: 'filtered', label: 'ตามตัวกรอง', n: getListRecords('filtered').length, desc: describeListFilters().join(' · ') });
+  const proxy = (r, k) => r.hasProxy === 'มี' ? r[k] : '';
+  // ระยะเขตทางทีละหมุด เช่น "40 / 40 / 35 ม." (ข้อมูลเก่ามีค่าเดียว)
+  const dist = (list, one) => { const a = Array.isArray(list) && list.length ? list : [one]; return a.some(v => v !== '' && v != null) ? a.map(v => v === '' || v == null ? '-' : v).join(' / ') + ' ม.' : ''; };
+  PrintPicker.open({
+    sys: 'landboundary', unit: 'เรื่อง', scopes,
+    title: 'รายงานงานระวังชี้แนวเขตที่ดิน หมวดทางหลวงเชิงเนิน',
+    foot: 'ข้อมูลจากระบบงานระวังชี้แนวเขตที่ดิน หมวดทางหลวงเชิงเนิน — ต้องส่งแขวงภายใน 10 วันทำการ นับจากวันที่ชี้แนวเขต',
+    fileName: () => 'รายงานชี้แนวเขตที่ดิน_' + new Date().toLocaleDateString('sv-SE'),
+    rows: k => getListRecords(k).slice().sort((a, b) => (b.dateReceived || '').localeCompare(a.dateReceived || '') || (seqMap[b.id] || 0) - (seqMap[a.id] || 0)),
+    no: r => caseNoOf(r, seqMap),
+    legacy: k => runExport('pdf', k),
+    tiles: rows => { const s = summarizeRows(rows); return [[s.total.toLocaleString('th-TH'), 'เรื่องทั้งหมด (ไม่รวมยกเลิก)'], [s.done.toLocaleString('th-TH'), 'ส่งแขวงแล้ว'], [s.open.toLocaleString('th-TH'), 'รอส่งแขวง'], [s.ontime.toLocaleString('th-TH'), 'ส่งแขวงทันกำหนด'], [(s.late + s.overdue).toLocaleString('th-TH'), 'ส่งเกิน/เกินกำหนด']]; },
+    groups: [
+      { name: 'ที่ดิน', fields: [
+        { k: 'hw', label: 'ทล.', w: 12, t: 1, hd: 1, a: 'c', pre: 'ทล.', get: r => r.highway },
+        { k: 'section', label: 'ตอน', w: 28, hd: 1, get: r => r.section },
+        { k: 'km', label: 'กม.', w: 17, t: 1, hd: 1, a: 'c', pre: 'กม.', get: r => formatKm(r.km) },
+        { k: 'side', label: 'ด้าน', w: 16, hd: 1, get: r => r.side },
+        { k: 'deed', label: 'เอกสารสิทธิ์', w: 34, t: 1, get: r => deedText(r) },
+        { k: 'landNo', label: 'เลขที่ดิน', w: 15, a: 'c', get: r => r.landNo },
+        { k: 'place', label: 'ที่ตั้ง', w: 36, t: 1, get: r => placeText(r) },
+        { k: 'area', label: 'เนื้อที่', w: 26, get: r => areaText(r) },
+        { k: 'location', label: 'บริเวณ', w: 28, get: r => r.location },
+        { k: 'coords', label: 'พิกัดแปลง', w: 34, get: r => r.coords } ] },
+      { name: 'เจ้าของที่ดิน', fields: [
+        { k: 'owner', label: 'ชื่อเจ้าของ', w: 36, t: 1, get: r => r.ownerName },
+        { k: 'ownerTel', label: 'เบอร์โทร', w: 23, a: 'c', get: r => r.ownerPhone },
+        { k: 'ownerAddr', label: 'ที่อยู่', w: 44, get: r => r.ownerAddress },
+        { k: 'proxy', label: 'ผู้รับมอบอำนาจ', w: 34, get: r => proxy(r, 'proxyName') },
+        { k: 'proxyTel', label: 'เบอร์โทรผู้รับมอบ', w: 23, a: 'c', get: r => proxy(r, 'proxyPhone') },
+        { k: 'proxyRel', label: 'เกี่ยวข้องเป็น', w: 22, get: r => proxy(r, 'proxyRelation') } ] },
+      { name: 'การชี้แนวเขต', fields: [
+        { k: 'appoint', label: 'วันนัดชี้แนว', w: 24, get: r => r.appointDate ? formatThaiDate(r.appointDate) + (r.appointTime ? ' ' + r.appointTime + ' น.' : '') : '' },
+        { k: 'pointed', label: 'วันชี้แนวเขต', w: 19, t: 1, a: 'c', get: r => D(r.pointedDate) },
+        { k: 'rep', label: 'ช่างทางหลวง', w: 34, get: r => r.repName },
+        { k: 'repTel', label: 'เบอร์โทรช่างทางหลวง', w: 23, a: 'c', get: r => [r.repPhone, r.repMobile].filter(Boolean).join(', ') },
+        { k: 'surveyor', label: 'ช่างรังวัด', w: 34, get: r => r.surveyorName },
+        { k: 'surveyorTel', label: 'เบอร์โทรช่างรังวัด', w: 23, a: 'c', get: r => r.surveyorPhone },
+        { k: 'rowAcct', label: 'ระยะเขตทาง', w: 26, get: r => dist(r.rowAcctList, r.rowDistance) },
+        { k: 'rowWork', label: 'ระยะกันแนวเขต', w: 26, get: r => dist(r.rowWorkList, r.rowWork) },
+        { k: 'rowErr', label: 'เขตทางในเอกสาร', w: 44, full: 1, get: r => rowErrs(r).map(e => (e.fixed ? 'แก้แล้ว' : 'ผิด รอแก้') + ': ' + rowErrText(e) + (e.cause ? ' · ' + e.cause : '') + (e.fixed && e.fixRef ? ' · หนังสือแก้ไข ' + e.fixRef : '')).join('\n') } ] },
+      { name: 'การรับ-ส่งและสถานะ', fields: [
+        { k: 'status', label: 'สถานะ', w: 28, t: 1, hd: 1, get: r => caseStatus(r).text, tone: r => { const c = caseStatus(r).cls; return c === 'done' ? 'ok' : c === 'cancel' ? 'na' : 'mid'; } },
+        { k: 'incoming', label: 'เลขที่หนังสือ', w: 34, get: r => r.incomingNo },
+        { k: 'received', label: 'รับจากแขวง', w: 19, t: 1, a: 'c', get: r => D(r.dateReceived) },
+        { k: 'outgoing', label: 'หนังสือส่งแขวง', w: 34, get: r => r.outgoingNo },
+        { k: 'sent', label: 'วันที่ส่งแขวง', w: 19, t: 1, a: 'c', get: r => D(r.sentDate) },
+        { k: 'due', label: 'กำหนดส่ง', w: 19, a: 'c', get: r => D(deadlineInfo(r).due) },
+        { k: 'dueText', label: 'ผลการส่ง', w: 32, t: 1, get: r => deadlineInfo(r).text, tone: r => { const c = deadlineInfo(r).cls; return c === 'ok' || c === 'bad' ? c : c === 'near' ? 'mid' : 'na'; } },
+        { k: 'by', label: 'ผู้บันทึก', w: 32, get: r => r.recordedBy },
+        { k: 'note', label: 'หมายเหตุ', w: 40, full: 1, get: r => [r.cancelled ? 'ยกเลิก: ' + (r.cancelReason || '-') : '', r.note].filter(Boolean).join(' · ') } ] }
+    ]
+  });
+}
 function openExportMenu(kind){
+  if (kind === 'pdf' && window.PrintPicker) { closeExportMenu(); openPrintPicker(); return; }
   if (!hasListFilters()) { runExport(kind, 'all'); return; }
   const menu = document.getElementById('exportMenu');
   const nFiltered = getListRecords('filtered').length;
