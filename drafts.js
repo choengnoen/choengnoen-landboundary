@@ -27,6 +27,8 @@
   function pad(n) { return (n < 10 ? '0' : '') + n; }
   function ymd(d) { return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
   function today() { return ymd(new Date()); }
+  // วันล่าสุดที่กรอกได้ = วันนี้ + CFG.futureDays (ชี้แนวเขตลงวันนัดล่วงหน้าได้ · ระบบที่ไม่ตั้งค่านี้ = ไม่เกินวันนี้)
+  function maxDate() { var d = new Date(); d.setDate(d.getDate() + (Number(CFG && CFG.futureDays) || 0)); return ymd(d); }
   function parse(s) { var a = String(s).slice(0, 10).split('-'); return new Date(+a[0], +a[1] - 1, +a[2]); }
   function loadHolidays() {
     var list = HOL_FALLBACK.slice();
@@ -126,6 +128,7 @@
       '#draftCard .dr-ln:hover{background:#f7fafc}#draftCard .dr-ln:focus-visible{outline:2px solid var(--amber-500,#f07a1f);outline-offset:-2px}' +
       '#draftCard .dr-t{font-family:Kanit,Sarabun,sans-serif;font-weight:600;font-size:15px;min-width:150px;flex:0 1 auto;color:var(--ink,#182430)}' +
       '#draftCard .dr-s,#draftCard .dr-k{margin-left:14px}#draftCard .dr-n{margin-left:6px;flex:1;min-width:0;color:#777;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}' +
+      '#draftCard .dr-map{color:#1a5fb4;text-decoration:underline}#draftCard .dr-map:hover{color:#0b3d82}' +
       '#draftCard .dr-w{margin-left:4px;color:#555;font-size:14px;white-space:nowrap}' +
       '#draftCard .dr-d{color:#555;font-size:13.5px;white-space:nowrap}' +
       '#draftCard .dr-act{display:flex;gap:2px;margin-left:2px}' +
@@ -181,6 +184,13 @@
     return s ? '<span class="dr-s">ตอน ' + esc(s) + '</span>' : '';
   }
 
+  // พิกัดแปลง "ละติจูด, ลองจิจูด" → ลิงก์เปิด Google Maps (แท็บใหม่) · รูปแบบไม่ถูกต้องก็แสดงเป็นข้อความเฉย ๆ
+  function parcelLink(s) {
+    var m = String(s || '').trim().match(/^(-?\d{1,2}(?:\.\d+)?)\s*[,\s]\s*(-?\d{2,3}(?:\.\d+)?)$/);
+    if (!m) return esc(s);
+    return '<a class="dr-map" href="https://maps.google.com/?q=' + m[1] + ',' + m[2] + '" target="_blank" rel="noopener" title="เปิดใน Google Maps">' + esc(s) + ' ↗</a>';
+  }
+
   // บรรทัดเดียวของหนึ่งร่าง
   // วันที่ของเรื่อง เช่น "เกิดเหตุ 20 ส.ค. 69" (ชื่อวันตาม CFG.startLabel · CFG.rowDate(c) ใช้เมื่อระบบต้องการแสดงวันอื่นของเคสที่บันทึกแล้ว)
   function dateText(v) {
@@ -191,10 +201,10 @@
 
   function rowHtml(r) {
     var d = r.d, v = r.v, closed = r.closed;
-    var canEdit = !d.caseId && d.status !== 'cancelled';
+    var canEdit = !d.caseId && d.status !== 'cancelled' && !(d.km == null && d.parcel);   // ร่างจาก LINE ที่ใช้พิกัดแปลงแทน กม. แก้ในฟอร์มนี้ไม่ได้ (ฟอร์มบังคับ กม.)
     var canCancel = ACC ? true : !closed;
     return '<div class="dr-ln" role="button" tabindex="0" data-id="' + esc(d.id) + '">' +
-      '<span class="dr-t">ทล.' + esc(d.highway) + sectionText(d.highway) + '<span class="dr-k">กม.' + esc(fmtSpan(d)) + '</span></span>' +
+      '<span class="dr-t">ทล.' + esc(d.highway) + sectionText(d.highway) + '<span class="dr-k">' + (d.km == null && d.parcel ? 'พิกัดแปลง ' + parcelLink(d.parcel) : (d.km == null ? 'กม.รอระบุ' : 'กม.' + esc(fmtSpan(d)))) + '</span></span>' +
       dateText(v) + '<span class="dr-n">' + esc(d.note || '') + '</span>' +
       '<span class="dr-d">' + (v.due ? 'ครบ ' + esc(tdate(v.due)) : '') + '</span>' +
       chip(v) + (d.caseId ? '<span class="dr-chip g">บันทึกเคสแล้ว</span>' : '') +
@@ -259,7 +269,7 @@
     el.querySelectorAll('.dr-ln').forEach(function (row) {
       var id = row.getAttribute('data-id');
       function go() { var d = byId(id); if (!d || d.status === 'cancelled') return; if (d.caseId) openCase(d); else makeCase(d); }
-      row.ondblclick = function (ev) { if (ev.target.closest('button')) return; go(); };
+      row.ondblclick = function (ev) { if (ev.target.closest('button, a')) return; go(); };
       row.onkeydown = function (ev) { if (ev.target === row && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); go(); } };
       row.querySelectorAll('button[data-act]').forEach(function (b) {
         b.onclick = function () {
@@ -285,7 +295,7 @@
     m.innerHTML =
       '<div class="dm" role="dialog" aria-modal="true"><div class="dm-h"><b>' + (d ? 'แก้ไขรายการร่าง' : 'เพิ่มรายการร่าง') + '</b><button type="button" class="dm-x" id="drClose" aria-label="ปิด">×</button></div>' +
       '<div class="dm-b">' +
-        '<div class="field full"><label>' + esc(CFG.startLabel) + ' <span class="req">*</span></label><input type="date" id="drDate" max="' + t + '" value="' + esc(d ? d.startDate : t) + '"></div>' +
+        '<div class="field full"><label>' + esc(CFG.startLabel) + ' <span class="req">*</span></label><input type="date" id="drDate" max="' + maxDate() + '" value="' + esc(d ? d.startDate : t) + '"></div>' +
         '<div class="field full"><label>ทล. <span class="req">*</span></label><select id="drHw">' + hwOptions(d ? d.highway : '') + '</select></div>' +
         '<div class="field"><label>กม. <span class="req">*</span></label><input type="text" id="drKm" placeholder="เช่น 145+200" value="' + esc(d ? fmtKm(d.km) : '') + '"></div>' +
         '<div class="field"><label>ถึง กม.</label><input type="text" id="drKmEnd" placeholder="กรณีเป็นช่วง" value="' + esc(d && d.kmEnd !== null ? fmtKm(d.kmEnd) : '') + '"></div>' +
@@ -318,7 +328,7 @@
     var endText = document.getElementById('drKmEnd').value.trim(), kmEnd = endText ? CFG.parseKm(endText) : null;
     var km = CFG.parseKm(document.getElementById('drKm').value), note = document.getElementById('drNote').value.trim();
     if (!date) return toast('กรุณากรอก' + CFG.startLabel);
-    if (date > today()) return toast(CFG.startLabel + 'เป็นวันในอนาคตไม่ได้');
+    if (date > maxDate()) return toast(CFG.startLabel + (CFG.futureDays ? 'ล่วงหน้าเกิน ' + CFG.futureDays + ' วันไม่ได้' : 'เป็นวันในอนาคตไม่ได้'));
     if (!hw) return toast('กรุณาเลือกทางหลวง (ทล.)');
     if (km === null || km === undefined) return toast('กรุณากรอก กม. ให้ถูกรูปแบบ เช่น 145+200');
     if (endText && (kmEnd === null || kmEnd === undefined)) return toast('ช่อง "ถึง กม." ไม่ถูกรูปแบบ เช่น 146+100');
@@ -357,13 +367,13 @@
   async function cancelDraft(d) {
     // ลบ/ยกเลิก = ตั้งสถานะ "cancelled" (สมาชิกทุกคนทำได้ · ไม่ต้องแก้ Rules · LINE เลิกติดตามร่างนี้) · คืนค่า true เมื่อทำสำเร็จ
     var word = ACC ? 'ลบร่าง' : 'ยกเลิกร่าง';
-    if (!(await ask(word + 'นี้หรือไม่ ?', 'ทล.' + d.highway + ' กม.' + fmtSpan(d), (ACC ? 'ร่างจะหายจากตาราง และระบบจะไม่แจ้งเตือนอีก' : 'ร่างจะไม่ถูกติดตาม และระบบจะไม่แจ้งเตือนอีก'), word, true))) return false;
+    if (!(await ask(word + 'นี้หรือไม่ ?', 'ทล.' + d.highway + (d.km == null ? ' กม.รอระบุ' : ' กม.' + fmtSpan(d)), (ACC ? 'ร่างจะหายจากตาราง และระบบจะไม่แจ้งเตือนอีก' : 'ร่างจะไม่ถูกติดตาม และระบบจะไม่แจ้งเตือนอีก'), word, true))) return false;
     if (await save({ id: d.id, status: 'cancelled', cancelledAt: new Date().toISOString(), cancelledBy: who() })) { toast(word + 'แล้ว'); return true; }
     return false;
   }
   function makeCase(d) {
     // openNew ล้างฟอร์มก่อน (ล้างค่าค้างด้วย) จึงตั้งค่าร่างที่รอผูกหลังเรียก · ถ้าหน้านั้นเลือกเปิดเรื่องเดิมแทน (ชี้แนวเขต) จะคืน { existingId }
-    var r = CFG.openNew({ startDate: d.startDate, highway: d.highway, km: d.km, kmEnd: d.kmEnd, draftId: d.id });
+    var r = CFG.openNew({ startDate: d.startDate, highway: d.highway, km: d.km, kmEnd: d.kmEnd, parcel: d.parcel, draftId: d.id });
     pendingId = d.id;
     pendingExisting = (r && r.existingId) ? String(r.existingId) : '';
   }
@@ -374,14 +384,15 @@
   async function afterCaseSaved(rec, isNew) {
     if (!CFG) return;
     try {
-      var start = d10(CFG.startOf(rec)), hw = String(rec.highway == null ? '' : rec.highway), km = Number(rec.km);
+      // กม. อาจยังว่าง (ยังไม่ได้ออกไปชี้แนวเขต) → ไม่เขียนทับ กม. ของร่าง และไม่ใช้จับคู่ร่าง
+      var start = d10(CFG.startOf(rec)), hw = String(rec.highway == null ? '' : rec.highway), noKm = rec.km == null || rec.km === '', km = noKm ? null : Number(rec.km);
       var p = pendingId ? byId(pendingId) : null, pe = pendingExisting; pendingId = null; pendingExisting = '';
-      if (p && !p.caseId && (isNew || pe === String(rec.id))) { await FBL.saveDraft({ id: p.id, caseId: rec.id, startDate: start || p.startDate, highway: hw, km: km, kmEnd: endOfCase(rec, p) }); return; }
+      if (p && !p.caseId && (isNew || pe === String(rec.id))) { await FBL.saveDraft({ id: p.id, caseId: rec.id, startDate: start || p.startDate, highway: hw, km: noKm ? p.km : km, kmEnd: endOfCase(rec, p) }); return; }
       var linked = null;
       drafts.forEach(function (d) { if (d.caseId === rec.id && d.status !== 'cancelled') linked = d; });
       if (linked) {
-        if (linked.startDate !== start || String(linked.highway) !== hw || Number(linked.km) !== km || linked.kmEnd !== endOfCase(rec, linked))
-          await FBL.saveDraft({ id: linked.id, startDate: start || linked.startDate, highway: hw, km: km, kmEnd: endOfCase(rec, linked) });
+        if (linked.startDate !== start || String(linked.highway) !== hw || (!noKm && Number(linked.km) !== km) || linked.kmEnd !== endOfCase(rec, linked))
+          await FBL.saveDraft({ id: linked.id, startDate: start || linked.startDate, highway: hw, km: noKm ? linked.km : km, kmEnd: endOfCase(rec, linked) });
         return;
       }
       if (!start) return;
@@ -389,7 +400,7 @@
       if (d10(CFG.sentOf(rec)) || CFG.doneOf(rec)) return;
       if (!isNew && workLeft(today(), start) < -22) return;
       var match = null;
-      drafts.forEach(function (d) { if (!d.caseId && d.status !== 'cancelled' && d.startDate === start && String(d.highway) === hw && Number(d.km) === km) match = d; });
+      if (!noKm) drafts.forEach(function (d) { if (!d.caseId && d.status !== 'cancelled' && d.startDate === start && String(d.highway) === hw && Number(d.km) === km) match = d; });
       if (match) { await FBL.saveDraft({ id: match.id, caseId: rec.id, kmEnd: endOfCase(rec, match) }); return; }
       await FBL.saveDraft({ id: 'a-' + rec.id, startDate: start, highway: hw, km: km, kmEnd: endOfCase(rec, null), caseId: rec.id, status: 'open', source: 'auto', note: '', createdAt: new Date().toISOString(), createdBy: who() });
     } catch (e) { console.error('draft link failed', e); toast('บันทึกเคสแล้ว แต่ผูกกับรายการร่างไม่สำเร็จ'); }
@@ -400,10 +411,24 @@
     if (!CFG || started || !window.FBL || !FBL.watch) return;
     started = true;
     loadHolidays(); fetchHolidays();
-    FBL.watch('drafts', function (col, docs) { drafts = docs.map(norm); render(); }).then(function (docs) { drafts = docs.map(norm); render(); });
+    FBL.watch('drafts', function (col, docs) { drafts = docs.map(norm); render(); notify(); }).then(function (docs) { drafts = docs.map(norm); render(); notify(); });
   }
+  // แจ้งหน้าหลักให้วาดปฏิทินสัปดาห์ใหม่เมื่อรายการร่างเปลี่ยน
+  function notify() { try { if (typeof window.onDraftsChanged === 'function') window.onDraftsChanged(); } catch (e) { /* ข้าม */ } }
+  // ร่างที่ยังรอดำเนินการและยังไม่ผูกเคส พร้อมวันครบกำหนด — ใช้แสดงในปฏิทินหน้าภาพรวม
+  function openItems() {
+    var t = today(), out = [];
+    drafts.forEach(function (d) {
+      if (d.caseId) return;
+      var v = viewOf(d, t);
+      if (v.hide || v.state !== 'open') return;
+      out.push({ d: d, due: v.due, left: v.left });
+    });
+    return out;
+  }
+  function openDraft(id) { var d = byId(id); if (d && d.status !== 'cancelled') { if (d.caseId) openCase(d); else makeCase(d); } }
   function norm(d) {
-    return { id: d.id || d.__id, startDate: d10(d.startDate), highway: String(d.highway == null ? '' : d.highway), km: Number(d.km),
+    return { id: d.id || d.__id, startDate: d10(d.startDate), highway: String(d.highway == null ? '' : d.highway), km: (d.km == null || d.km === '') ? null : Number(d.km), parcel: d.parcel ? String(d.parcel) : '',
       kmEnd: numOr(d.kmEnd), caseId: d.caseId || '', status: d.status === 'cancelled' ? 'cancelled' : 'open', source: d.source || '', note: d.note || '', createdAt: d.createdAt || '', createdBy: d.createdBy || '' };
   }
 
@@ -411,6 +436,8 @@
     init: function (cfg) { CFG = cfg; ACC = cfg && cfg.sys === 'accident'; loadHolidays(); },
     start: start,
     render: render,
+    openItems: openItems,
+    openDraft: openDraft,
     afterCaseSaved: afterCaseSaved,
     clearPending: function () { pendingId = null; pendingExisting = ''; },
     pendingId: function () { return pendingId; },
